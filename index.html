@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SafeBench — in-browser MuJoCo</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #1e1f26; color: #dfe5ee;
+      font-family: Helvetica, Arial, sans-serif; overflow: hidden; }
+    #app { position: fixed; inset: 0; }
+    #panel { position: fixed; top: 12px; right: 12px; width: 250px; background: #2a2c36ee;
+      border-radius: 10px; padding: 14px; backdrop-filter: blur(6px); }
+    #panel h1 { font-size: 15px; margin: 0 0 2px; }
+    #panel .sub { font-size: 11px; color: #7e8a9c; margin: 0 0 10px; }
+    .hdr { font-size: 11px; font-weight: bold; color: #9fb0c8; text-transform: uppercase;
+      letter-spacing: .04em; margin: 12px 0 4px; }
+    button { width: 100%; border: 0; border-radius: 6px; color: #fff; font-weight: bold;
+      font-size: 13px; padding: 8px; margin: 3px 0; cursor: pointer; background: #3a4a5c; }
+    button.g { background: #2e7d32; } button.o { background: #c0562b; }
+    #status { font-size: 12px; margin-top: 10px; color: #8fd0b8; min-height: 1.2em; }
+    #boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      font-size: 15px; color: #9fb0c8; }
+    label { font-size: 12px; color: #c8d2e0; display: block; margin-top: 8px; }
+    input[type=range] { width: 100%; }
+  </style>
+  <script type="module" crossorigin src="./assets/index-AZwEFCEQ.js"></script>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="boot">loading MuJoCo (WebAssembly)…</div>
+  <div id="panel" style="display:none">
+    <h1>SafeBench</h1>
+    <p class="sub">Niryo NED3 Pro — MuJoCo running entirely in your browser</p>
+    <div class="hdr">Run</div>
+    <button class="g" id="btnStart">▶ Pick &amp; place</button>
+    <button class="o" id="btnDrop">● Toggle obstacle</button>
+    <button id="btnReset">⟳ Reset</button>
+    <div class="hdr">Obstacle Y</div>
+    <input type="range" id="obsY" min="-0.18" max="0.18" step="0.005" value="0" />
+    <div id="status"></div>
+    <p class="sub" style="margin-top:10px">drag = orbit · scroll = zoom</p>
+  </div>
+</body>
+</html>
