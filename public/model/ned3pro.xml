@@ -1,0 +1,177 @@
+<mujoco model="niryo_ned3pro_gripper1">
+  <!-- Niryo Ned3 Pro 6-DOF arm + Gripper 1.
+       Kinematics, link masses and inertias are manufacturer values from
+       github.com/NiryoRobotics/ned-ros2-driver (niryo_ned_description).
+       Joint damping / armature / frictionloss are NOT published by Niryo -
+       reasonable estimates, tune if you have bench data. -->
+
+  <compiler angle="radian" meshdir="meshes" autolimits="true"/>
+  <option integrator="implicitfast" cone="elliptic" impratio="10"/>
+
+  <default>
+    <default class="ned3pro">
+      <joint damping="1.0" armature="0.01" frictionloss="0.1"/>
+      <default class="visual">
+        <geom type="mesh" group="2" contype="0" conaffinity="0" density="0"
+              material="niryo_white"/>
+      </default>
+      <default class="collision">
+        <geom type="mesh" group="3" rgba="0.4 0.5 0.6 0.4"/>
+      </default>
+      <default class="gripper_joint">
+        <joint damping="5.0" armature="0.001" frictionloss="0.2"/>
+      </default>
+      <default class="arm_act">
+        <position kp="500" kv="50" forcerange="-10 10"/>
+      </default>
+    </default>
+  </default>
+
+  <asset>
+    <material name="niryo_white" rgba="0.92 0.92 0.93 1"/>
+    <material name="niryo_grey"  rgba="0.30 0.32 0.35 1"/>
+    <material name="mors_grey"   rgba="0.498 0.498 0.498 1"/>
+
+    <mesh name="base_link"      file="base_link.STL"      maxhullvert="64"/>
+    <mesh name="shoulder_link"  file="shoulder_link.STL"  maxhullvert="64"/>
+    <mesh name="arm_link"       file="arm_link.STL"       maxhullvert="64"/>
+    <mesh name="elbow_link"     file="elbow_link.STL"     maxhullvert="64"/>
+    <mesh name="forearm_link"   file="forearm_link.STL"   maxhullvert="64"/>
+    <mesh name="wrist_link"     file="wrist_link.STL"     maxhullvert="64"/>
+    <mesh name="hand_link"      file="hand_link.STL"      maxhullvert="64"/>
+    <mesh name="base_gripper_1" file="base_gripper_1.STL" maxhullvert="64"/>
+    <mesh name="mors_1"         file="mors_1.STL"         maxhullvert="64"/>
+    <mesh name="mors_2"         file="mors_2.STL"         maxhullvert="64"/>
+  </asset>
+
+  <worldbody>
+    <body name="base_link" childclass="ned3pro">
+      <inertial pos="-0.00437 -0.00535 0.0254" quat="0 0.707107 0 0.707107"
+                mass="3.7" diaginertia="0.0254462 0.0163335 0.0162737"/>
+      <geom class="visual" mesh="base_link"/>
+      <geom class="collision" mesh="base_link"/>
+
+      <body name="shoulder_link" pos="0 0 0.0748">
+        <inertial pos="0.01176 0.03686 0.05004" quat="0.5 0.5 -0.5 0.5"
+                  mass="1.018" diaginertia="0.00292927 0.00274168 0.00195272"/>
+        <joint name="joint_1" axis="0 0 1" range="-2.96 2.96" actuatorfrcrange="-10 10"/>
+        <geom class="visual" mesh="shoulder_link"/>
+        <geom class="collision" mesh="shoulder_link"/>
+
+        <body name="arm_link" pos="0 0 0.0925" quat="0.707107 0.707107 0 0">
+          <inertial pos="0.12272 0.00524 -0.0085" quat="0.5 0.5 0.5 0.5"
+                    mass="1" diaginertia="0.00937134 0.00879836 0.0014833"/>
+          <joint name="joint_2" axis="0 0 1" range="-1.75 0.44" actuatorfrcrange="-10 10"/>
+          <geom class="visual" quat="0 0 0 1" mesh="arm_link"/>
+          <geom class="collision" quat="0 0 0 1" mesh="arm_link"/>
+
+          <body name="elbow_link" pos="0.012 0.23031 0" quat="0.707107 0 0 0.707107">
+            <inertial pos="0.01691 0.00297 -0.00754" quat="0 0.707107 0 0.707107"
+                      mass="0.35" diaginertia="0.000432163 0.000399736 0.000331801"/>
+            <joint name="joint_3" axis="0 0 1" range="-1.22 1.57" actuatorfrcrange="-7 7"/>
+            <geom class="visual" quat="0 0.707107 -0.707107 0" mesh="elbow_link"/>
+            <geom class="collision" quat="0 0.707107 -0.707107 0" mesh="elbow_link"/>
+
+            <body name="forearm_link" pos="0.0325 0 0" quat="0.707107 0.707107 0 0">
+              <inertial pos="0.0002 0.0104 0.15904"
+                        mass="0.35538" diaginertia="0.00199244 0.00181908 0.000294733"/>
+              <joint name="joint_4" axis="0 0 1" range="-2.09 2.09" actuatorfrcrange="-7 7"/>
+              <geom class="visual" quat="0 1 0 0" mesh="forearm_link"/>
+              <geom class="collision" quat="0 1 0 0" mesh="forearm_link"/>
+
+              <body name="wrist_link" pos="0 0 0.23975" quat="0.707107 -0.707107 0 0">
+                <inertial pos="-0.0049 -0.00622 0.00048" quat="0 0.707107 0 0.707107"
+                          mass="0.19887" diaginertia="0.000196432 0.000181041 6.07221e-05"/>
+                <joint name="joint_5" axis="0 0 1" range="-1.92 1.92" actuatorfrcrange="-6 6"/>
+                <geom class="visual" quat="0.707107 0 0 0.707107" mesh="wrist_link"/>
+                <geom class="collision" quat="0.707107 0 0 0.707107" mesh="wrist_link"/>
+
+                <body name="hand_link" quat="0.707107 0.707107 0 0">
+                  <inertial pos="-4e-05 0 -0.00035"
+                            mass="0.01083" diaginertia="1.38319e-06 1.38107e-06 4.0812e-07"/>
+                  <joint name="joint_6" axis="0 0 1" range="-3.14 3.14" actuatorfrcrange="-5 5"/>
+                  <geom class="visual" mesh="hand_link" material="niryo_grey"/>
+                  <geom class="collision" mesh="hand_link"/>
+
+                  <body name="tool_link" pos="0 0 0.0275" quat="0 0.707107 0 0.707107">
+                    <site name="tcp" pos="0 0 0" size="0.005" rgba="1 0 0 1" group="4"/>
+
+                    <body name="base_gripper_1" pos="-0.007 0 0.003" quat="0.5 -0.5 0.5 0.5">
+                      <!-- Gripper 1 for Ned3 Pro: 83 g total, XL330 servo, 5 V.
+                           Max fingertip opening 43 mm (Niryo dimensioned drawing). -->
+                      <inertial pos="0.0028582 0.0022204 0.023772"
+                                mass="0.060" diaginertia="4.4e-5 6.6e-5 3.7e-5"/>
+                      <geom class="visual" mesh="base_gripper_1" material="niryo_grey"/>
+                      <geom class="collision" mesh="base_gripper_1"/>
+                      <site name="grasp_site" pos="0.0094 -0.054 -0.0007" size="0.006"
+                            rgba="0 1 0 0.6" group="4"/>
+
+                      <body name="mors_1" pos="0.01455 -0.0796 0.0096137" quat="0.707105 0.707108 0 0">
+                        <inertial pos="-0.0049739 0.0067393 -0.023929"
+                                  quat="0.703927 0.0215488 -0.114093 0.700718"
+                                  mass="0.0115" diaginertia="2.291e-6 2.038e-6 6.62e-7"/>
+                        <joint name="joint_base_to_mors_1" class="gripper_joint"
+                               type="slide" axis="0 1 0" range="-0.0103 0.0112" actuatorfrcrange="-20 20"/>
+                        <geom class="visual" mesh="mors_1" material="mors_grey"/>
+                        <geom class="collision" mesh="mors_1"/>
+                      </body>
+
+                      <body name="mors_2" pos="0.01455 -0.0796 -0.011066" quat="0.707105 0.707108 0 0">
+                        <inertial pos="-0.0049739 -0.0067393 -0.023929"
+                                  quat="0.700718 -0.114093 0.0215488 0.703927"
+                                  mass="0.0115" diaginertia="2.291e-6 2.038e-6 6.62e-7"/>
+                        <joint name="joint_base_to_mors_2" class="gripper_joint"
+                               type="slide" axis="0 -1 0" range="-0.0103 0.0112" actuatorfrcrange="-20 20"/>
+                        <geom class="visual" mesh="mors_2" material="mors_grey"/>
+                        <geom class="collision" mesh="mors_2"/>
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <!-- Self-collision filtering. Mesh collision geoms use convex hulls, which
+       inflate concave links so kinematic neighbours overlap. Excluded pairs are
+       kinematic neighbours plus hull-artifact pairs (>25% of random poses).
+       Genuine fold collisions (arm onto base etc.) are left enabled. -->
+  <contact>
+    <exclude body1="base_link"      body2="shoulder_link"/>
+    <exclude body1="shoulder_link"  body2="arm_link"/>
+    <exclude body1="arm_link"       body2="elbow_link"/>
+    <exclude body1="elbow_link"     body2="forearm_link"/>
+    <exclude body1="forearm_link"   body2="wrist_link"/>
+    <exclude body1="wrist_link"     body2="hand_link"/>
+    <exclude body1="hand_link"      body2="base_gripper_1"/>
+    <exclude body1="base_gripper_1" body2="mors_1"/>
+    <exclude body1="base_gripper_1" body2="mors_2"/>
+    <exclude body1="arm_link"       body2="forearm_link"/>
+    <exclude body1="forearm_link"   body2="hand_link"/>
+    <exclude body1="forearm_link"   body2="base_gripper_1"/>
+  </contact>
+
+  <!-- Both jaws driven symmetrically by one actuator -->
+  <equality>
+    <joint joint1="joint_base_to_mors_2" joint2="joint_base_to_mors_1"
+           polycoef="0 1 0 0 0"/>
+  </equality>
+
+  <actuator>
+    <position class="arm_act" name="act_joint_1" joint="joint_1" ctrlrange="-2.96 2.96" forcerange="-10 10"/>
+    <position class="arm_act" name="act_joint_2" joint="joint_2" ctrlrange="-1.75 0.44" forcerange="-10 10"/>
+    <position class="arm_act" name="act_joint_3" joint="joint_3" ctrlrange="-1.22 1.57" forcerange="-7 7"/>
+    <position class="arm_act" name="act_joint_4" joint="joint_4" ctrlrange="-2.09 2.09" forcerange="-7 7"/>
+    <position class="arm_act" name="act_joint_5" joint="joint_5" ctrlrange="-1.92 1.92" forcerange="-6 6"/>
+    <position class="arm_act" name="act_joint_6" joint="joint_6" ctrlrange="-3.14 3.14" forcerange="-5 5"/>
+    <!-- Gripper: ctrl -0.0103 (closed, 0 mm) .. +0.0112 (open, 43 mm).
+         Firm clamp (kp 600, +-20 N) so a grasped object does not slip on lift. -->
+    <position name="act_gripper" joint="joint_base_to_mors_1" kp="600" kv="20"
+              ctrlrange="-0.0103 0.0112" forcerange="-20 20"/>
+  </actuator>
+
+</mujoco>

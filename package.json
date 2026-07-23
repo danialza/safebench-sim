@@ -1,0 +1,19 @@
+{
+  "name": "safebench-web-wasm",
+  "version": "1.0.0",
+  "description": "SafeBench NED3 pick-and-place — MuJoCo running client-side (WASM) for free static hosting.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@mujoco/mujoco": "^3.10.0",
+    "three": "^0.185.1"
+  },
+  "devDependencies": {
+    "vite": "^8.1.5"
+  }
+}
