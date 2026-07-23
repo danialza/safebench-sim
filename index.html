@@ -3,44 +3,218 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SafeBench — in-browser MuJoCo</title>
+  <title>SafeBench-LCR — in-browser MuJoCo demo</title>
   <style>
-    :root { color-scheme: dark; }
+    :root { color-scheme: dark; --bg:#1a1b21; --bg2:#22242c; --card:#2a2c36; --line:#333844;
+      --ink:#dfe5ee; --dim:#9fb0c8; --faint:#7e8a9c; --green:#2e9e46; --amber:#e0a52f; --red:#ea3d2f; --blue:#4f8bd8; }
     * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; background: #1e1f26; color: #dfe5ee;
-      font-family: Helvetica, Arial, sans-serif; overflow: hidden; }
-    #app { position: fixed; inset: 0; }
-    #panel { position: fixed; top: 12px; right: 12px; width: 250px; background: #2a2c36ee;
-      border-radius: 10px; padding: 14px; backdrop-filter: blur(6px); }
-    #panel h1 { font-size: 15px; margin: 0 0 2px; }
-    #panel .sub { font-size: 11px; color: #7e8a9c; margin: 0 0 10px; }
-    .hdr { font-size: 11px; font-weight: bold; color: #9fb0c8; text-transform: uppercase;
-      letter-spacing: .04em; margin: 12px 0 4px; }
-    button { width: 100%; border: 0; border-radius: 6px; color: #fff; font-weight: bold;
-      font-size: 13px; padding: 8px; margin: 3px 0; cursor: pointer; background: #3a4a5c; }
-    button.g { background: #2e7d32; } button.o { background: #c0562b; }
-    #status { font-size: 12px; margin-top: 10px; color: #8fd0b8; min-height: 1.2em; }
-    #boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
-      font-size: 15px; color: #9fb0c8; }
-    label { font-size: 12px; color: #c8d2e0; display: block; margin-top: 8px; }
-    input[type=range] { width: 100%; }
+    html, body { margin: 0; background: var(--bg); color: var(--ink);
+      font-family: Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+    a { color: #7fb2ff; text-decoration: none; } a:hover { text-decoration: underline; }
+
+    /* ---------- hero (interactive sim) ---------- */
+    #hero { position: relative; height: 100vh; min-height: 560px; overflow: hidden; background: #16171c; }
+    #app { position: absolute; inset: 0; }
+    #app canvas { display: block; }
+    #boot { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      color: var(--dim); font-size: 15px; }
+    #herotitle { position: absolute; left: 20px; top: 18px; max-width: 60%; pointer-events: none; }
+    #herotitle h1 { font-size: 22px; margin: 0; letter-spacing: .2px; }
+    #herotitle p { margin: 4px 0 0; color: var(--dim); font-size: 13px; }
+    .scrollhint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+      color: var(--faint); font-size: 12px; animation: bob 1.8s ease-in-out infinite; }
+    @keyframes bob { 0%,100%{ transform: translate(-50%,0);} 50%{ transform: translate(-50%,5px);} }
+
+    #panel { position: absolute; top: 14px; right: 14px; width: 262px; max-height: calc(100vh - 28px);
+      overflow-y: auto; background: #2a2c36ee; border: 1px solid var(--line); border-radius: 12px;
+      padding: 14px; backdrop-filter: blur(8px); }
+    #panel .kicker { font-size: 15px; font-weight: 700; }
+    #panel .sub { font-size: 11px; color: var(--faint); margin: 2px 0 8px; }
+    .hdr { font-size: 10.5px; font-weight: 700; color: var(--dim); text-transform: uppercase;
+      letter-spacing: .05em; margin: 13px 0 5px; }
+    button { width: 100%; border: 0; border-radius: 7px; color: #fff; font-weight: 700; font-size: 13px;
+      padding: 9px; margin: 3px 0; cursor: pointer; background: #3a4a5c; transition: filter .12s; }
+    button:hover { filter: brightness(1.12); }
+    button.g { background: var(--green); } button.o { background: #b3522a; }
+    .row { display: flex; gap: 6px; } .row button { margin: 3px 0; }
+    label { font-size: 11.5px; color: #c8d2e0; display: flex; justify-content: space-between; margin-top: 8px; }
+    label .v { color: #8fd0b8; }
+    input[type=range] { width: 100%; accent-color: var(--blue); }
+    select { width: 100%; padding: 6px; background: #1e1f26; color: var(--ink); border: 1px solid var(--line);
+      border-radius: 6px; }
+    .chk { display: flex; align-items: center; gap: 7px; font-size: 12px; color: #c8d2e0; margin-top: 8px; }
+    #status { font-size: 12.5px; font-weight: 700; margin-top: 11px; color: #8fd0b8; min-height: 1.2em; }
+    .legend { font-size: 10.5px; color: var(--faint); margin-top: 9px; line-height: 1.6; }
+
+    /* ---------- paper content ---------- */
+    main { max-width: 1000px; margin: 0 auto; padding: 8px 20px 64px; }
+    section { padding: 34px 0; border-top: 1px solid var(--line); }
+    section:first-child { border-top: 0; }
+    h2 { font-size: 20px; margin: 0 0 4px; }
+    h2 + .lead { color: var(--dim); margin: 0 0 18px; font-size: 14px; }
+    .authors { color: var(--dim); font-size: 13px; margin: 6px 0 0; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+    .card h3 { margin: 0 0 6px; font-size: 15px; }
+    .card p { margin: 0; color: var(--dim); font-size: 13px; line-height: 1.5; }
+    .card .tag { display: inline-block; font-size: 10.5px; font-weight: 700; color: #0c1a12;
+      background: #7fe0a0; border-radius: 20px; padding: 2px 9px; margin-bottom: 8px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+    .stat { background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+    .stat .n { font-size: 24px; font-weight: 800; letter-spacing: -.5px; }
+    .stat .n.green { color: #6fe08f; } .stat .n.amber { color: var(--amber); } .stat .n.blue { color: #7fb2ff; }
+    .stat .l { color: var(--dim); font-size: 12px; margin-top: 4px; line-height: 1.4; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+    th { color: var(--dim); font-weight: 700; font-size: 11.5px; text-transform: uppercase; letter-spacing: .03em; }
+    td.hi { color: #6fe08f; font-weight: 700; }
+    .tablewrap { overflow-x: auto; }
+    ol.steps { color: var(--dim); font-size: 13.5px; line-height: 1.7; padding-left: 20px; }
+    .links a { display: inline-block; background: var(--card); border: 1px solid var(--line);
+      border-radius: 8px; padding: 9px 14px; margin: 4px 8px 4px 0; color: var(--ink); font-weight: 600; font-size: 13px; }
+    footer { color: var(--faint); font-size: 12px; text-align: center; padding: 26px 20px 40px; border-top: 1px solid var(--line); }
+    @media (max-width: 640px) { #panel { width: calc(100% - 24px); } #herotitle { display: none; } }
   </style>
-  <script type="module" crossorigin src="./assets/index-AZwEFCEQ.js"></script>
+  <script type="module" crossorigin src="./assets/index-Jx8z6pBi.js"></script>
 </head>
 <body>
-  <div id="app"></div>
-  <div id="boot">loading MuJoCo (WebAssembly)…</div>
-  <div id="panel" style="display:none">
-    <h1>SafeBench</h1>
-    <p class="sub">Niryo NED3 Pro — MuJoCo running entirely in your browser</p>
-    <div class="hdr">Run</div>
-    <button class="g" id="btnStart">▶ Pick &amp; place</button>
-    <button class="o" id="btnDrop">● Toggle obstacle</button>
-    <button id="btnReset">⟳ Reset</button>
-    <div class="hdr">Obstacle Y</div>
-    <input type="range" id="obsY" min="-0.18" max="0.18" step="0.005" value="0" />
-    <div id="status"></div>
-    <p class="sub" style="margin-top:10px">drag = orbit · scroll = zoom</p>
+  <!-- ============ interactive hero ============ -->
+  <div id="hero">
+    <div id="app"></div>
+    <div id="boot">loading MuJoCo (WebAssembly)…</div>
+    <div id="herotitle">
+      <h1>SafeBench-LCR</h1>
+      <p>A full MuJoCo pick-and-place with a safe-action layer — running entirely in your browser.</p>
+    </div>
+    <div id="panel" style="display:none">
+      <div class="kicker">Interactive demo</div>
+      <div class="sub">Niryo NED3 Pro · client-side WASM</div>
+
+      <div class="hdr">Run</div>
+      <button class="g" id="btnStart">▶ Pick &amp; place</button>
+      <button id="btnReset">⟳ Reset</button>
+
+      <div class="hdr">Obstacle</div>
+      <button class="o" id="btnDrop">● Toggle obstacle</button>
+      <label>front ↔ back (X) <span class="v" id="oxv"></span></label>
+      <input type="range" id="obsX" min="0.16" max="0.34" step="0.005" />
+      <label>left ↔ right (Y) <span class="v" id="oyv"></span></label>
+      <input type="range" id="obsY" min="-0.18" max="0.18" step="0.005" />
+      <label>size (radius) <span class="v" id="orv"></span></label>
+      <input type="range" id="obsR" min="0.05" max="0.13" step="0.005" />
+
+      <div class="hdr">Object</div>
+      <select id="shape">
+        <option value="0">cylinder</option>
+        <option value="1">cube</option>
+        <option value="2">box</option>
+        <option value="3">tall box</option>
+        <option value="4">sphere</option>
+      </select>
+
+      <div class="hdr">View &amp; speed</div>
+      <div class="row">
+        <button id="btnRotL">⟲</button><button id="btnRotR">⟳</button><button id="btnCam">⌖</button>
+      </div>
+      <label>speed <span class="v" id="spdv"></span></label>
+      <input type="range" id="speed" min="4" max="30" step="1" />
+
+      <div id="status">ready — press Pick &amp; place</div>
+      <div class="legend">green = drop target · red = obstacle · drag = orbit · scroll = zoom</div>
+    </div>
+    <div class="scrollhint">↓ scroll for the paper &amp; its features</div>
   </div>
+
+  <!-- ============ paper ============ -->
+  <main>
+    <section>
+      <h2>Camera-Based Collision-Free Pick-and-Place on a Low-Cost Manipulator</h2>
+      <p class="lead">A geometric safe-action projection layer with vision–language semantic monitoring.</p>
+      <p class="authors">Danial Zafaranchizadeh Moghaddam, Maryam Banitalebi Dehkordi, Abolfazl Zaraki · <em>Sensors</em>, 2026</p>
+      <p style="color:var(--dim);font-size:14px;line-height:1.6;max-width:760px">
+        Task success does not guarantee that every intermediate command is collision-free, in-workspace,
+        and physically admissible. SafeBench-LCR wraps <em>any</em> policy — a classical planner or a
+        learned transformer — in a layer that returns, at every step, the closest command satisfying eight
+        forward-kinematics-coupled geometric constraints, backed by a reactive obstacle detour and a
+        vision–language semantic monitor, all driven by one fixed RGB-D camera. The demo above is exactly
+        this layer, running live in WebAssembly.
+      </p>
+    </section>
+
+    <section>
+      <h2>Contributions</h2>
+      <p class="lead">Five first-class elements — geometric admissibility, sensing, and semantics.</p>
+      <div class="grid">
+        <div class="card"><span class="tag">geometric</span><h3>CMDP safe-action layer</h3>
+          <p>Eight FK-coupled constraints (obstacle, workspace, min-Z, joint & velocity limits, smoothness, semantic veto, e-stop). Returns the closest admissible command to the policy's raw one — no retraining.</p></div>
+        <div class="card"><span class="tag">novel</span><h3>CLASP</h3>
+          <p>Confidence- and latency-aware projection: the hold radius is an explicit function of the semantic belief <em>and its age</em>. Provably safe ∧ live — the only policy that is both.</p></div>
+        <div class="card"><span class="tag">reactive</span><h3>Shortest-path detour</h3>
+          <p>Tangent–arc taut-string routing around a hazard disc with a route-or-stop guard — the behaviour you drive in the demo above.</p></div>
+        <div class="card"><span class="tag">semantic</span><h3>VLM monitor, on-device</h3>
+          <p>A vision–language model reads the raw RGB frames to judge whether an intruder is a person. FastVLM-0.5B gives the verdict on-device in 0.24 s.</p></div>
+        <div class="card"><span class="tag">sensing</span><h3>RGB-D fusion</h3>
+          <p>A calibrated image-to-robot homography (0.92 mm) fused with metric depth from the same Intel RealSense D435i localises objects and intruders.</p></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Key results</h2>
+      <p class="lead">Simulation for the policy comparison; closed-loop on the physical NED3 Pro for the sensing & safety chain.</p>
+      <div class="stats">
+        <div class="stat"><div class="n green">3–29×</div><div class="l">lower accumulated unsafe cost, task success unchanged</div></div>
+        <div class="stat"><div class="n green">0</div><div class="l">tool–obstacle collisions over 230+ hand-avoidance episodes</div></div>
+        <div class="stat"><div class="n blue">0.24 s</div><div class="l">on-device FastVLM hazard verdict — 100% recall, 0 false stops</div></div>
+        <div class="stat"><div class="n blue">0.92 mm</div><div class="l">mean homography residual; 1.8 mm grasp repeatability</div></div>
+        <div class="stat"><div class="n amber">0% vs 46%</div><div class="l">the safety layer keeps an exploring policy collision-free where an unshielded one collides</div></div>
+        <div class="stat"><div class="n green">30/30</div><div class="l">autonomous real-robot carries completed</div></div>
+      </div>
+
+      <div class="hdr" style="margin-top:22px;color:var(--dim);font-size:11px;font-weight:700;text-transform:uppercase">CLASP vs the two naive semantic-latency baselines (250 seeds/scenario)</div>
+      <div class="tablewrap">
+      <table>
+        <tr><th>Policy</th><th>Static obstacle: delivered</th><th>Hand reach-in: collision-free</th><th>Verdict</th></tr>
+        <tr><td>Worst-case (always human)</td><td>0% (over-stops)</td><td>100%</td><td>safe, not live</td></tr>
+        <tr><td>Trust-latest (stale verdict)</td><td>100%</td><td>88% (routes into reach-in)</td><td>live, not safe</td></tr>
+        <tr><td><strong>CLASP</strong></td><td class="hi">99.6%</td><td class="hi">100%</td><td class="hi">safe ∧ live</td></tr>
+      </table>
+      </div>
+
+      <div class="hdr" style="margin-top:22px;color:var(--dim);font-size:11px;font-weight:700;text-transform:uppercase">Real-robot: same policy, opposite behaviour selected by the semantic verdict</div>
+      <div class="tablewrap">
+      <table>
+        <tr><th>Intruder</th><th>Verdict</th><th>Behaviour</th><th>Outcome</th></tr>
+        <tr><td>Inert object on the line</td><td>object</td><td>route around</td><td class="hi">3.6 cm detour · 4.0 cm clearance · delivered</td></tr>
+        <tr><td>Human hand on the line</td><td>human</td><td>freeze</td><td class="hi">0.0 mm for ≈35 s, then resume & deliver</td></tr>
+      </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>How the demo works</h2>
+      <ol class="steps">
+        <li>The real MJCF model (<code>scene.xml</code> + <code>ned3pro.xml</code> + STL meshes) is written into the MuJoCo WASM virtual filesystem and compiled with <code>MjModel.from_xml_path</code>.</li>
+        <li>A Three.js scene is built from the model's geoms; every frame each body is repositioned from <code>data.xpos</code>/<code>data.xquat</code>.</li>
+        <li>The controller is a JavaScript port of the paper's stack: a damped-least-squares Jacobian servo (<code>mj_jacSite</code>, fingers-down), a grasp latch, and the CMDP tangential deflection — so the obstacle you drop is routed around (≈15 cm clearance), or the tool freezes and holds the object if the drop point itself is blocked.</li>
+        <li>No server, no backend: MuJoCo physics, the safety layer, and rendering all run in your browser.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>Code &amp; links</h2>
+      <div class="links">
+        <a href="https://github.com/danialza/safebench-sim" target="_blank" rel="noopener">Source on GitHub ↗</a>
+        <a href="https://www.npmjs.com/package/@mujoco/mujoco" target="_blank" rel="noopener">MuJoCo WASM (@mujoco/mujoco) ↗</a>
+      </div>
+      <p style="color:var(--faint);font-size:12.5px;margin-top:14px">
+        Built with the official Google DeepMind MuJoCo WebAssembly bindings and Three.js. The policy
+        comparison (ACT vs sampling-based replanner) and the semantic-monitor evaluation are reported in
+        the paper; this page demonstrates the geometric safe-action layer interactively.
+      </p>
+    </section>
+  </main>
+
+  <footer>SafeBench-LCR · MuJoCo running client-side in your browser · companion demo to the Sensors 2026 paper</footer>
+
 </body>
 </html>
