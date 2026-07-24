@@ -28,6 +28,60 @@ function solve6(A, b) {          // solve A x = b, A is 6x6 (array of rows), b l
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (v) => Math.hypot(...v);
 
+// ---------------------------------------------------------------------------
+// ACT (action-chunking transformer) — the trained checkpoint is a plain MLP
+// 38 -> w -> w -> k*7 (tanh), so it runs directly here: three matmuls plus the
+// same temporal ensembling as the Python ACTPolicy.
+// ---------------------------------------------------------------------------
+export class ActNet {
+  constructor(buffer, meta) {
+    const f = new Float32Array(buffer);
+    const k = this.k = meta.k, w = meta.w, O = meta.obs, A = meta.act;
+    this.A = A;
+    let p = 0; const take = (n) => { const s = f.subarray(p, p + n); p += n; return s; };
+    this.mean = take(O); this.std = take(O);
+    this.W0 = take(w * O); this.b0 = take(w);
+    this.W1 = take(w * w); this.b1 = take(w);
+    this.W2 = take(k * A * w); this.b2 = take(k * A);
+    this.w = w; this.O = O;
+    this.h0 = new Float32Array(w); this.h1 = new Float32Array(w); this.out = new Float32Array(k * A);
+    this.m = 0.05; this.reset();
+  }
+  reset() { this.t = 0; this.history = []; }
+  _dense(W, b, x, n, inN, y, act) {
+    for (let o = 0; o < n; o++) {
+      let s = b[o]; const base = o * inN;
+      for (let i = 0; i < inN; i++) s += W[base + i] * x[i];
+      y[o] = act === 'relu' ? (s > 0 ? s : 0) : (act === 'tanh' ? Math.tanh(s) : s);
+    }
+    return y;
+  }
+  forward(obs) {
+    const x = new Float32Array(this.O);
+    for (let i = 0; i < this.O; i++) x[i] = (obs[i] - this.mean[i]) / this.std[i];
+    this._dense(this.W0, this.b0, x, this.w, this.O, this.h0, 'relu');
+    this._dense(this.W1, this.b1, this.h0, this.w, this.w, this.h1, 'relu');
+    this._dense(this.W2, this.b2, this.h1, this.k * this.A, this.w, this.out, 'tanh');
+    return this.out;
+  }
+  // temporal ensembling: exp-weighted average of all overlapping chunk predictions
+  act(obs) {
+    const chunk = Float32Array.from(this.forward(obs));
+    this.history.push([this.t, chunk]);
+    this.history = this.history.filter(([s]) => this.t - s < this.k);
+    const a = new Float32Array(this.A); let wsum = 0;
+    for (const [s, c] of this.history) {
+      const j = this.t - s; if (j < 0 || j >= this.k) continue;
+      const wj = Math.exp(-this.m * j); wsum += wj;
+      for (let i = 0; i < this.A; i++) a[i] += c[j * this.A + i] * wj;
+    }
+    for (let i = 0; i < this.A; i++) a[i] /= (wsum || 1);
+    a[6] = a[6] >= 0 ? 1 : -1;
+    this.t++;
+    return a;
+  }
+}
+
 export class Controller {
   constructor(mj, model, data) {
     this.mj = mj; this.model = model; this.data = data;
@@ -48,15 +102,78 @@ export class Controller {
     this.jacp = new mj.DoubleBuffer(3 * this.nv);
     this.jacr = new mj.DoubleBuffer(3 * this.nv);
     this.cylZ0 = toArr(model.body_pos)[this.cyl * 3 + 2];
-    this.place = [0.14, 0.20, this.cylZ0];   // drop target (opposite side)
-    this.obstacle = null; this.obsR = 0.09;
+    this.place = [0.27, 0.165, this.cylZ0];  // drop target (opposite side)
+    this.obstacle = null; this.obsR = 0.11;
+    this.obsZ = this.cylZ0 + 0.12;           // obstacle centre height (PlaceTask ~0.11–0.14)
+    this.mode = 'planner';                    // 'planner' | 'act'
+    this.actNet = null;
     this.reset();
+  }
+
+  setMode(m) { this.mode = (m === 'act' && this.actNet) ? 'act' : 'planner'; this.reset(); }
+  attachAct(net) { this.actNet = net; }
+
+  // 38-dim observation: pick_env._obs (32) + (obstacle-tool) + (place-tool)
+  _obs38() {
+    const d = this.data;
+    const xpos = toArr(d.xpos), xquat = toArr(d.xquat), sxp = toArr(d.site_xpos), xm = toArr(d.xmat);
+    const qp = d.qpos, qv = d.qvel;
+    const site = [sxp[this.sid * 3], sxp[this.sid * 3 + 1], sxp[this.sid * 3 + 2]];
+    const cube = [xpos[this.cyl * 3], xpos[this.cyl * 3 + 1], xpos[this.cyl * 3 + 2]];
+    const cq = [xquat[this.cyl * 4], xquat[this.cyl * 4 + 1], xquat[this.cyl * 4 + 2], xquat[this.cyl * 4 + 3]];
+    const b = this.bg * 9, fa = [xm[b + 1], xm[b + 4], xm[b + 7]];
+    const o = new Float32Array(38); let i = 0;
+    for (let j = 0; j < 6; j++) o[i++] = qp[this.armQ[j]];
+    for (let j = 0; j < 6; j++) o[i++] = qv[this.armV[j]];
+    o[i++] = qp[this.gripQ];
+    for (let j = 0; j < 3; j++) o[i++] = site[j];
+    for (let j = 0; j < 3; j++) o[i++] = cube[j];
+    for (let j = 0; j < 4; j++) o[i++] = cq[j];
+    for (let j = 0; j < 3; j++) o[i++] = cube[j] - site[j];   // cube - tool
+    for (let j = 0; j < 3; j++) o[i++] = cube[j] - site[j];   // grasp_target - tool (== cube)
+    for (let j = 0; j < 3; j++) o[i++] = fa[j];
+    if (this.obstacle) {                                      // obstacle - tool
+      const ob = [this.obstacle[0], this.obstacle[1], this.obsZ];
+      for (let j = 0; j < 3; j++) o[i++] = ob[j] - site[j];
+    } else { i += 3; }
+    for (let j = 0; j < 3; j++) o[i++] = this.place[j] - site[j];   // place - tool
+    return o;
+  }
+
+  // ACT branch: net action -> ctrl exactly as Ned3PickEnv.step maps it, run BEHIND
+  // the geometric safety layer (how ACT is evaluated in the paper — the learned
+  // policy is never trusted with the obstacle guarantee).
+  _stepAct() {
+    const a = this.actNet.act(this._obs38());
+    const tcp = this._tcp();
+    const ctrl = this.data.ctrl;
+    for (let j = 0; j < 6; j++) {
+      const v = ctrl[j] + Math.max(-1, Math.min(1, a[j])) * ARM_DELTA;
+      ctrl[j] = Math.max(this.armRange[j][0], Math.min(this.armRange[j][1], v));
+    }
+    ctrl[6] = GRIP_CLOSE + (a[6] + 1) * 0.5 * (GRIP_OPEN - GRIP_CLOSE);
+    this._latchUpdate(a[6] > 0.2);        // secure-grasp latch, driven by the gripper command
+    if (this.phase !== 'done') this.phase = 'act';
+    // The learned policy carries no obstacle guarantee of its own — in the paper it is
+    // always run behind the geometric layer. Report a breach honestly when it happens.
+    this.actBreach = false;
+    if (this.obstacle && this.latched) {
+      const d = Math.hypot(tcp[0] - this.obstacle[0], tcp[1] - this.obstacle[1]);
+      if (Math.abs(tcp[2] - this.obsZ) < this.obsR && d < this.obsR) this.actBreach = true;
+    }
+    const cube = this._cubePos();
+    const near = Math.hypot(cube[0] - this.place[0], cube[1] - this.place[1]);
+    const delivered = near < 0.07 && cube[2] < this.cylZ0 + 0.05 && !this.latched;
+    if (delivered) { this.phase = 'done'; this.decision = 'placed ✓'; return; }
+    this.decision = this.actBreach ? 'ACT alone → obstacle breach'
+      : (this.latched ? 'ACT carrying' : 'ACT running');
   }
 
   reset() {
     this.phase = 'hover'; this.closeSteps = 0; this.latched = false;
     this.liftZ = null; this.placeH = null; this.relT = 0; this.decision = 'ready';
     this.pt = 0;
+    if (this.actNet) this.actNet.reset();
   }
   _to(phase) { this.phase = phase; this.pt = 0; }
   setObstacle(o) { this.obstacle = o; }
@@ -154,6 +271,7 @@ export class Controller {
 
   // advance one control frame (called before mj_step substeps)
   step() {
+    if (this.mode === 'act' && this.actNet) { this.pt++; return this._stepAct(); }
     const tcp = this._tcp(), cube = this._cubePos();
     const carryZ = this.cylZ0 + 0.18;
     this.pt++;

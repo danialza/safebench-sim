@@ -4,7 +4,7 @@ import loadMujoco from '@mujoco/mujoco';
 import wasmUrl from '@mujoco/mujoco/mujoco.wasm?url';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Controller } from './control.js';
+import { Controller, ActNet } from './control.js';
 
 const GRIP_OPEN = 0.0112;
 THREE.Object3D.DEFAULT_UP = new THREE.Vector3(0, 0, 1); // MuJoCo is Z-up
@@ -77,10 +77,13 @@ async function main() {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x16171c);
+  // front view: screen-right = +y, so the object (−y) sits on the LEFT and the
+  // target (+y) on the RIGHT, with the obstacle dead centre between them.
+  const CAM0 = [1.32, -0.20, 0.78], TGT0 = [0.26, 0, 0.10];
   const camera = new THREE.PerspectiveCamera(45, W() / H(), 0.01, 100);
-  camera.position.set(0.75, -0.75, 0.62);
+  camera.position.set(...CAM0);
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(0.12, 0, 0.18); controls.update();
+  controls.target.set(...TGT0); controls.update();
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.1));
   const dir = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -146,13 +149,19 @@ async function main() {
   const ctrl = new Controller(mujoco, model, data);
   const cylGeom = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM.value, 'cylinder_geom');
   const HOME = [0.00273, -0.41776, -0.60852, 0.0, -0.54452, 0.00273];
+  // PlaceTask layout: object on one side, target on the opposite side, obstacle
+  // in the middle (x∈[0.23,0.31], |y|∈[0.15,0.18]) — the distribution ACT was trained on.
+  const OBJ_START = [0.27, -0.165];
   let objRest = 0.010;
   function resetSim() {
     mujoco.mj_resetData(model, data);
     for (let i = 0; i < 6; i++) { data.qpos[ctrl.armQ[i]] = HOME[i]; data.ctrl[i] = HOME[i]; }
     data.qpos[ctrl.gripQ] = GRIP_OPEN; data.ctrl[6] = GRIP_OPEN;
-    // seat the object on the table at its shape's rest height
+    // object on the LEFT, seated on the table at its shape's rest height
+    data.qpos[ctrl.cylJ] = OBJ_START[0]; data.qpos[ctrl.cylJ + 1] = OBJ_START[1];
     data.qpos[ctrl.cylJ + 2] = objRest;
+    data.qpos[ctrl.cylJ + 3] = 1; data.qpos[ctrl.cylJ + 4] = 0;
+    data.qpos[ctrl.cylJ + 5] = 0; data.qpos[ctrl.cylJ + 6] = 0;
     mujoco.mj_forward(model, data);
     ctrl.reset(); syncBodies();
   }
@@ -183,11 +192,12 @@ async function main() {
   const obsMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16),
     new THREE.MeshStandardMaterial({ color: 0xea3d2f, transparent: true, opacity: 0.4 }));
   scene.add(obsMesh);
-  const obstacle = { x: 0.205, y: 0.0, r: 0.09, on: false };
+  // obstacle defaults to the MIDDLE of the carry line (between object and target)
+  const obstacle = { x: 0.27, y: 0.0, r: 0.11, on: false };
   function syncObstacle() {
     obsMesh.visible = obstacle.on;
     obsMesh.scale.setScalar(obstacle.r);
-    obsMesh.position.set(obstacle.x, obstacle.y, ctrl.cylZ0 + 0.12);
+    obsMesh.position.set(obstacle.x, obstacle.y, ctrl.obsZ);
     ctrl.obsR = obstacle.r;
     ctrl.setObstacle(obstacle.on ? [obstacle.x, obstacle.y] : null);
   }
@@ -201,7 +211,8 @@ async function main() {
 
   // ---- UI wiring ----
   let running = false, substeps = 15;
-  const decisionColor = { rerouted: '#e0a52f', stopped: '#ea3d2f', 'placed ✓': '#33cc55', carrying: '#8fd0b8', delivering: '#8fd0b8' };
+  const decisionColor = (d) => /reroute/i.test(d) ? '#e0a52f' : /stop/i.test(d) ? '#ea3d2f'
+    : /placed/i.test(d) ? '#33cc55' : '#8fd0b8';
   const $ = (id) => document.getElementById(id);
   const setV = (id, v) => { const e = $(id); if (e) e.textContent = v; };
 
@@ -218,10 +229,29 @@ async function main() {
   $('obsY').oninput = (e) => { obstacle.y = parseFloat(e.target.value); setV('oyv', obstacle.y.toFixed(2)); syncObstacle(); };
   $('obsR').oninput = (e) => { obstacle.r = parseFloat(e.target.value); setV('orv', obstacle.r.toFixed(2)); syncObstacle(); };
   $('shape').onchange = (e) => { running = false; setShape(parseInt(e.target.value, 10)); syncObstacle(); setStatus('object changed — press Pick & place'); statusEl.style.color = '#8fd0b8'; };
+  $('policy').onchange = (e) => {
+    running = false; ctrl.setMode(e.target.value); resetSim();
+    setStatus(`${e.target.value === 'act' ? 'ACT (learned)' : 'planner'} selected — press Pick & place`);
+    statusEl.style.color = '#8fd0b8';
+  };
+
+  // load the trained ACT checkpoint (plain MLP weights) in the background
+  (async () => {
+    const sel = $('policy'); const opt = sel && sel.querySelector('option[value="act"]');
+    try {
+      const meta = await (await fetch(BASE + 'act_place.json')).json();
+      const buf = await (await fetch(BASE + 'act_place.bin')).arrayBuffer();
+      ctrl.attachAct(new ActNet(buf, meta));
+      if (opt) { opt.disabled = false; opt.textContent = `ACT (learned, k=${meta.k})`; }
+    } catch (e) {
+      console.warn('ACT weights unavailable:', e);
+      if (opt) opt.textContent = 'ACT (unavailable)';
+    }
+  })();
   $('speed').oninput = (e) => { substeps = parseInt(e.target.value, 10); setV('spdv', String(substeps)); };
   $('btnRotL').onclick = () => ctrl && orbitCam(-25);
   $('btnRotR').onclick = () => orbitCam(25);
-  $('btnCam').onclick = () => { camera.position.set(0.75, -0.75, 0.62); controls.target.set(0.12, 0, 0.18); controls.update(); };
+  $('btnCam').onclick = () => { camera.position.set(...CAM0); controls.target.set(...TGT0); controls.update(); };
   function orbitCam(deg) {
     const a = deg * Math.PI / 180, t = controls.target;
     const dx = camera.position.x - t.x, dy = camera.position.y - t.y;
@@ -239,7 +269,7 @@ async function main() {
         syncBodies();
       } catch (e) { console.error(e); running = false; setStatus('error: ' + e.message); }
       setStatus(`${ctrl.phase} — ${ctrl.decision}`);
-      statusEl.style.color = decisionColor[ctrl.decision] || '#8fd0b8';
+      statusEl.style.color = decisionColor(ctrl.decision);
     }
     controls.update();
     renderer.render(scene, camera);
