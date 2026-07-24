@@ -75,7 +75,7 @@
     footer { color: var(--faint); font-size: 12px; text-align: center; padding: 26px 20px 40px; border-top: 1px solid var(--line); }
     @media (max-width: 640px) { #panel { width: calc(100% - 24px); } #herotitle { display: none; } }
   </style>
-  <script type="module" crossorigin src="./assets/index-Jx8z6pBi.js"></script>
+  <script type="module" crossorigin src="./assets/index-BM5hjHTI.js"></script>
 </head>
 <body>
   <!-- ============ interactive hero ============ -->
@@ -102,6 +102,12 @@
       <input type="range" id="obsY" min="-0.18" max="0.18" step="0.005" />
       <label>size (radius) <span class="v" id="orv"></span></label>
       <input type="range" id="obsR" min="0.05" max="0.13" step="0.005" />
+
+      <div class="hdr">Policy</div>
+      <select id="policy">
+        <option value="planner">planner (scripted)</option>
+        <option value="act" disabled>ACT (loading…)</option>
+      </select>
 
       <div class="hdr">Object</div>
       <select id="shape">
