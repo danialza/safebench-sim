@@ -182,9 +182,11 @@ export class Controller {
     } else if (this.phase === 'place') {
       this._latchUpdate(false);
       if (this._goalBlocked()) { this._to('stopped'); this.decision = 'stopped'; return; }
-      this.placeH = Math.max(this.placeH - 0.004, this.cylZ0 + 0.012);
+      // move above the target first; only lower once horizontally over it (any shape)
+      const hd = Math.hypot(tcp[0] - this.place[0], tcp[1] - this.place[1]);
+      if (hd < 0.04) this.placeH = Math.max(this.placeH - 0.004, this.cylZ0 + 0.012);
       this._servo([this.place[0], this.place[1], this.placeH]); this._grip(false);
-      if (this.placeH <= this.cylZ0 + 0.012 + 1e-6 || this.pt > 200) { this._to('release'); this.relT = 0; }
+      if ((hd < 0.04 && this.placeH <= this.cylZ0 + 0.012 + 1e-6) || this.pt > 500) { this._to('release'); this.relT = 0; }
     } else if (this.phase === 'release') {
       this._latchUpdate(true); this._grip(true);
       if (++this.relT > 25) { this._to('done'); this.decision = 'placed ✓'; }
